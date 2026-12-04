@@ -128,7 +128,7 @@ function lunarFullText(date) {
 
 function ruleLabel(entry, t) {
   if (!entry) return '';
-  const time = entry.time || '';
+  const time = scheduleClockText(entry.time) || entry.time || '';
   if (entry.kind === 'daily') return time ? t('ruleDaily') + time : t('ruleDailyShort');
   if (entry.kind === 'weekly') {
     const names = Array.isArray(entry.weekdays) ? entry.weekdays : [];
@@ -186,7 +186,7 @@ function decorationClasses(entry) {
   if (entry.color && PALETTE.indexOf(entry.color) > 0) classes.push('dscb-color-' + entry.color);
   if (entry.done) classes.push('dscb-strike');
   if (entry.underline) classes.push('dscb-underline');
-  if (entry.status === 'inactive') classes.push('dscb-ended');
+  if (entry.status && entry.status !== 'active') classes.push('dscb-ended');
   return classes;
 }
 
@@ -200,11 +200,27 @@ function compareItems(left, right) {
 const SCHEDULE_GRACE_MS = 90000;
 const DELIVERY_MATCH_MS = 5 * 60 * 1000;
 
+/**
+ * DSH's `schedule` service exposes status as 'active' | 'paused' | 'ended'
+ * (older builds used 'inactive'). Only active entries should run on the board.
+ */
+function isScheduleActive(entry) {
+  if (!entry) return false;
+  return !entry.status || entry.status === 'active';
+}
+
+/** Normalise HH:MM or HH:MM:SS(.mmm) from DSH's schedule service to HH:MM. */
+function scheduleClockText(time) {
+  const match = /^(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/.exec(String(time || '').trim());
+  return match ? match[1] + ':' + match[2] : '';
+}
+
 /** When one occurrence of a schedule is meant to fire. */
 function scheduleInstant(time, key, fallback) {
-  if (time && /^\d{2}:\d{2}$/.test(time)) {
+  const clock = scheduleClockText(time);
+  if (clock) {
     const date = keyToDate(key);
-    date.setHours(Number(time.slice(0, 2)), Number(time.slice(3, 5)), 0, 0);
+    date.setHours(Number(clock.slice(0, 2)), Number(clock.slice(3, 5)), 0, 0);
     return date;
   }
   return fallback || keyToDate(key);
@@ -223,7 +239,7 @@ function scheduleStateFor(entry, instant, now) {
   if (deliveredAt && !isNaN(deliveredAt.getTime()) && Math.abs(deliveredAt.getTime() - instant.getTime()) < DELIVERY_MATCH_MS) {
     return 'done';
   }
-  if (entry.status === 'inactive') return 'done';
+  if (!isScheduleActive(entry)) return 'done';
   if (instant.getTime() + SCHEDULE_GRACE_MS <= now.getTime()) return 'expired';
   return 'pending';
 }
@@ -270,9 +286,9 @@ function occurrencesForDay(items, entries, key, t, options) {
   for (const entry of Array.isArray(entries) ? entries : []) {
     if (!showSchedules) break;
     if (!entry || !entry.title) continue;
-    // A schedule DSH has retired is history, not something to act on.
-    if (entry.status === 'inactive') continue;
-    const status = entry.status === 'inactive' ? 'inactive' : 'active';
+    // Paused and ended schedules are not going to run, so keep them off the board.
+    if (!isScheduleActive(entry)) continue;
+    const status = 'active';
     const id = String(entry.id || entry.title);
     const base = {
       id: 'schedule:' + id,
@@ -291,13 +307,15 @@ function occurrencesForDay(items, entries, key, t, options) {
       }));
     };
     if (entry.kind === 'daily') {
-      push(entry.time || '', scheduleInstant(entry.time, key));
+      const time = scheduleClockText(entry.time) || entry.time || '';
+      push(time, scheduleInstant(entry.time, key));
       continue;
     }
     if (entry.kind === 'weekly') {
       const weekdays = Array.isArray(entry.weekdays) ? entry.weekdays : [];
       if (weekdays.indexOf(isoDay(date)) < 0) continue;
-      push(entry.time || '', scheduleInstant(entry.time, key));
+      const time = scheduleClockText(entry.time) || entry.time || '';
+      push(time, scheduleInstant(entry.time, key));
       continue;
     }
     const when = entry.scheduledAt ? new Date(entry.scheduledAt) : null;
@@ -1710,7 +1728,7 @@ window.__ModuleLoader__.load({
 
         const scheduleChip = (function () {
           if (schedule.status === 'ready') {
-            const count = schedule.entries.length;
+            const count = schedule.entries.filter(isScheduleActive).length;
             return { dot: count ? 'ready' : '', text: count ? t('syncReady', count) : t('syncEmpty') };
           }
           if (schedule.status === 'loading') return { dot: 'loading', text: t('syncLoading') };
@@ -1857,7 +1875,7 @@ window.__ModuleLoader__.load({
           if (entry.source === 'schedule') lineClasses.push('is-schedule', 'is-' + (entry.state || 'due'));
           if (entry.source === 'calendar') lineClasses.push('is-calendar', 'dscb-src-' + (entry.color || 'gray'));
           if (entry.done) lineClasses.push('is-done');
-          if (entry.status === 'inactive') lineClasses.push('is-ended');
+          if (entry.status && entry.status !== 'active') lineClasses.push('is-ended');
           return h('div', {
             key: entry.key,
             className: lineClasses.join(' '),
@@ -2013,7 +2031,7 @@ window.__ModuleLoader__.load({
                 meta.push(h('span', { key: 'state', className: 'dscb-tag dscb-tag-' + entry.state }, label));
               }
               if (entry.rule) meta.push(h('span', { key: 'rule' }, entry.rule));
-              if (entry.status === 'inactive') {
+              if (entry.status && entry.status !== 'active') {
                 meta.push(h('span', { key: 'status', className: 'dscb-tag' }, t('endedTag')));
               }
             } else if (entry.repeat === 'daily') {
