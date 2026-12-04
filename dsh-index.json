@@ -78,20 +78,20 @@
           "农历"
         ],
         "sortKeys": {
-          "published": 1794194325
+          "published": 1796353353
         }
       },
       "dist-tags": {
-        "latest": "1.5.2"
+        "latest": "1.5.3"
       },
       "versions": [
         {
-          "version": "1.5.2",
-          "publishTimestamp": 1794194325,
+          "version": "1.5.3",
+          "publishTimestamp": 1796353353,
           "source": {
             "type": "git",
             "url": "https://github.com/jy007/dsh-calendar-board",
-            "commit": "44431eb1223ddfb8b5feeacc1742c427b65bcc16"
+            "commit": "fa45ba49d8d8dc22f3b0afd11bd9af8fbee22549"
           },
           "engines": {
             "dsh": ">=0.2.1-rc.2"
